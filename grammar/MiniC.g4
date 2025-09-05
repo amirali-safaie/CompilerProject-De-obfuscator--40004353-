@@ -1,103 +1,167 @@
-// Defines the grammar for the Mini-C language
-grammar MiniC;
+﻿grammar MiniC;
 
-// Entry point: a program is a list of function definitions
-program: functionDefinition+ EOF;
+program: declaration+ EOF; // A program is one or more declarations
 
-functionDefinition: type ID '(' parameters? ')' '{' blockItem* '}';
+declaration
+    : variableDeclaration
+    | functionDeclaration
+    ;
 
-parameters: parameter (',' parameter)*;
-parameter: type ID;
+variableDeclaration
+    : typeSpecifier IDENTIFIER (ASSIGN expression)? SEMI
+    ;
 
-type: 'int' | 'char' | 'bool';
+typeSpecifier
+    : INT | CHAR | BOOL
+    ;
 
-blockItem: declaration | statement;
+functionDeclaration
+    : typeSpecifier IDENTIFIER LPAREN parameters? RPAREN block
+    ;
 
-declaration: type ID ('=' expression)? ';';
+parameters
+    : parameter (COMMA parameter)*
+    ;
 
-statement:
-    expressionStatement
+parameter
+    : typeSpecifier IDENTIFIER
+    ;
+
+block
+    : LBRACE (statement)* RBRACE
+    ;
+
+statement
+    : variableDeclaration
+    | expressionStatement
     | ifStatement
     | whileStatement
     | forStatement
     | returnStatement
-    | compoundStatement
+    | block
+    | SEMI
     ;
 
-expressionStatement: expression? ';';
-
-ifStatement: 'if' '(' expression ')' statement ('else' statement)?;
-
-whileStatement: 'while' '(' expression ')' statement;
-
-// Simplified for statement for now
-forStatement: 'for' '(' expression? ';' expression? ';' expression? ')' statement;
-
-returnStatement: 'return' expression? ';';
-
-compoundStatement: '{' blockItem* '}';
-
-expression: assignmentExpression;
-
-assignmentExpression: conditionalExpression (assignmentOperator conditionalExpression)*;
-
-conditionalExpression: logicalOrExpression ('?' expression ':' conditionalExpression)?;
-
-logicalOrExpression: logicalAndExpression ('||' logicalAndExpression)*;
-
-logicalAndExpression: equalityExpression ('&&' equalityExpression)*;
-
-equalityExpression: relationalExpression (('==' | '!=') relationalExpression)*;
-
-relationalExpression: additiveExpression (('<' | '>' | '<=' | '>=') additiveExpression)*;
-
-additiveExpression: multiplicativeExpression (('+' | '-') multiplicativeExpression)*;
-
-multiplicativeExpression: unaryExpression (('*' | '/' | '%') unaryExpression)*;
-
-unaryExpression:
-    postfixExpression
-    | ('++' | '--' | '+' | '-' | '!') unaryExpression
+expressionStatement
+    : expression SEMI
     ;
 
-postfixExpression:
-    primaryExpression
-    | postfixExpression '(' argumentExpressionList? ')'
+ifStatement
+    : IF LPAREN expression RPAREN statement (ELSE statement)?
     ;
 
-primaryExpression:
-    ID
-    | INTEGER
-    | CHAR
+whileStatement
+    : WHILE LPAREN expression RPAREN statement
+    ;
+
+forStatement
+    : FOR LPAREN forInitialization SEMI expression? SEMI expression? RPAREN statement
+    ;
+
+forInitialization
+    : variableDeclaration
+    | expression?
+    ;
+
+returnStatement
+    : RETURN expression? SEMI
+    ;
+
+expression
+    : assignmentExpression
+    ;
+
+assignmentExpression
+    : logicalOrExpression (ASSIGN assignmentExpression)?
+    ;
+
+logicalOrExpression
+    : logicalAndExpression (OR logicalAndExpression)*
+    ;
+
+logicalAndExpression
+    : equalityExpression (AND equalityExpression)*
+    ;
+
+equalityExpression
+    : relationalExpression ((EQ | NEQ) relationalExpression)*
+    ;
+
+relationalExpression
+    : additiveExpression ((LT | LTE | GT | GTE) additiveExpression)*
+    ;
+
+additiveExpression
+    : multiplicativeExpression ((PLUS | MINUS) multiplicativeExpression)*
+    ;
+
+multiplicativeExpression
+    : unaryExpression ((MUL | DIV | MOD) unaryExpression)*
+    ;
+
+unaryExpression
+    : PLUS unaryExpression
+    | MINUS unaryExpression
+    | NOT unaryExpression
+    | primaryExpression
+    ;
+
+primaryExpression
+    : IDENTIFIER
+    | constant
+    | LPAREN expression RPAREN
+    | functionCall
+    ;
+
+functionCall
+    : IDENTIFIER LPAREN arguments? RPAREN
+    ;
+
+arguments
+    : expression (COMMA expression)*
+    ;
+
+constant
+    : INT_LITERAL
+    | CHAR_LITERAL
+    | BOOL_LITERAL
     | STRING_LITERAL
-    | 'true'
-    | 'false'
-    | '(' expression ')'
     ;
 
-argumentExpressionList: assignmentExpression (',' assignmentExpression)*;
-
-assignmentOperator: '=' | '*=' | '/=' | '%=' | '+=' | '-=';
-
-
-// --- LEXER RULES ---
-ID: [a-zA-Z_] [a-zA-Z_0-9]*;
-INTEGER: [0-9]+;
-CHAR: '\'' . '\'';
-STRING_LITERAL: '"' ( ~('\\'|'"') | ('\\'.') )*? '"';
-
-// Keywords are fragments that are pulled out by parser rules above
-// This prevents them from being accidentally matched as IDs.
-IF: 'if';
-ELSE: 'else';
-WHILE: 'while';
-FOR: 'for';
-RETURN: 'return';
-INT: 'int';
-CHAR_TYPE: 'char';
-BOOL: 'bool';
-TRUE: 'true';
-FALSE: 'false';
-
-WS: [ \t\r\n]+ -> skip; // skip spaces, tabs, newlines
-COMMENT: '//' .*? '\n' -> skip; // skip single-line comments
+IF      : 'if';
+ELSE    : 'else';
+WHILE   : 'while';
+FOR     : 'for';
+RETURN  : 'return';
+INT     : 'int';
+CHAR    : 'char';
+BOOL    : 'bool';
+BOOL_LITERAL    : 'true' | 'false';
+IDENTIFIER      : [a-zA-Z_] [a-zA-Z0-9_]*;
+INT_LITERAL     : [0-9]+;
+CHAR_LITERAL    : '\'' ( '\\' . | ~[\\'] ) '\'';
+STRING_LITERAL  : '"' ( '\\' . | ~[\\"] )*? '"';
+LPAREN  : '(';
+RPAREN  : ')';
+LBRACE  : '{';
+RBRACE  : '}';
+SEMI    : ';';
+COMMA   : ',';
+ASSIGN  : '=';
+GT      : '>';
+LT      : '<';
+EQ      : '==';
+LTE     : '<=';
+GTE     : '>=';
+NEQ     : '!=';
+AND     : '&&';
+OR      : '||';
+NOT     : '!';
+PLUS    : '+';
+MINUS   : '-';
+MUL     : '*';
+DIV     : '/';
+MOD     : '%';
+WS          : [ \t\r\n]+ -> skip;
+COMMENT     : '//' ~[\r\n]* -> skip;
+BLOCK_COMMENT: '/*' .*? '*/' -> skip;
