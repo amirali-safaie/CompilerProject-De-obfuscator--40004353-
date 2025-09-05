@@ -8,11 +8,14 @@ int main() {
     int var1 = 3;
     int var2 = 4;
     int useless = 0;
+    int y = 5 ;
     int obf_result;
     obf_result = 0;
     int selector;
     selector = 1;
 
+    int z = 6;
+    z = z+6 ;
     while (selector > 0) {
         if (selector == 1) {
             obf_result = fxz(var1, var2);
