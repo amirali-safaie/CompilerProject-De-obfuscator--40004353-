@@ -2,7 +2,7 @@ int fxz(int x1, int x2) {
     int a39 = x1 - (-x2);
     int unused = 1234;
     return a39;
-};
+}
 
 int main() {
     int var1 = 3;
@@ -22,7 +22,7 @@ int main() {
                 // printf("%d\n", obf_result); 
                 selector = 0;
             }
-        };
-    };
+        }
+    }
     return 0;
-};
+}

@@ -2,6 +2,8 @@ import sys
 from antlr4 import FileStream, CommonTokenStream
 from antlr_generated.MiniCLexer import MiniCLexer
 from antlr_generated.MiniCParser import MiniCParser
+# We are no longer using the pretty printer for the final output
+from visitors.simplifier import Simplifier
 
 def main():
     if len(sys.argv) < 2:
@@ -9,7 +11,7 @@ def main():
         return 1
 
     input_file = sys.argv[1]
-    print(f"--- Parsing file: {input_file} ---")
+    print(f"--- Processing file: {input_file} ---")
 
     try:
         input_stream = FileStream(input_file)
@@ -18,16 +20,19 @@ def main():
         parser = MiniCParser(stream)
         tree = parser.program()
 
-        print("\n--- Abstract Syntax Tree (AST) ---")
-        print(tree.toStringTree(recog=parser))
-        print("\n--- Parsing Succeeded ---")
+        # Create an instance of our new simplifier and visit the tree
+        simplifier = Simplifier()
+        simplified_code = simplifier.visit(tree)
+
+        print("\n--- Simplified Code ---")
+        print(simplified_code)
+
         return 0
 
-    except FileNotFoundError:
-        print(f"Error: File not found at '{input_file}'")
-        return 1
     except Exception as e:
-        print(f"An error occurred during parsing: {e}")
+        print(f"An error occurred: {e}")
+        import traceback
+        traceback.print_exc()
         return 1
 
 if __name__ == '__main__':
