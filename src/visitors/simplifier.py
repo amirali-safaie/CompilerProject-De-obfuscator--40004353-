@@ -3,47 +3,56 @@ from .reconstructor import Reconstructor
 
 class Simplifier(Reconstructor):
     
-    # This is our single override for the simplification logic.
+    # Override the visit method for additive expressions with iterative logic.
     def visitAdditiveExpression(self, ctx:MiniCParser.AdditiveExpressionContext):
-        # We only care about expressions with an operator, e.g., 'a + b'
-        if len(ctx.children) > 2:
-            op_token = ctx.getChild(1) # The operator is always the second child
-
-            # Check for the pattern: ... - ...
-            if op_token.getSymbol().type == MiniCParser.MINUS:
-                right_expr_ctx = ctx.getChild(2) # The expression on the right
-
-                # Now, we need to check if this right-side expression is a negation.
-                # A negation looks like: unaryExpression -> MINUS unaryExpression
-                # The parentheses add a 'primaryExpression' layer.
-                # The full path is: multiplicative -> unary -> primary -> expression -> ... -> unary(negation)
-                
-                # Let's define a helper to find the negation
-                def get_negated_expression(sub_ctx):
-                    # Drill down through layers that don't change the value
-                    if isinstance(sub_ctx, MiniCParser.MultiplicativeExpressionContext) and len(sub_ctx.children) == 1:
-                        return get_negated_expression(sub_ctx.getChild(0))
-                    if isinstance(sub_ctx, MiniCParser.UnaryExpressionContext) and len(sub_ctx.children) == 1:
-                        return get_negated_expression(sub_ctx.getChild(0))
-                    if isinstance(sub_ctx, MiniCParser.PrimaryExpressionContext) and sub_ctx.LPAREN():
-                        return get_negated_expression(sub_ctx.expression())
-                    if isinstance(sub_ctx, (MiniCParser.ExpressionContext, MiniCParser.AssignmentExpressionContext, MiniCParser.LogicalOrExpressionContext, MiniCParser.LogicalAndExpressionContext, MiniCParser.EqualityExpressionContext, MiniCParser.RelationalExpressionContext, MiniCParser.AdditiveExpressionContext)):
-                         if len(sub_ctx.children) == 1:
-                            return get_negated_expression(sub_ctx.getChild(0))
-                    
-                    # This is the base case: we found the negation
-                    if isinstance(sub_ctx, MiniCParser.UnaryExpressionContext) and sub_ctx.MINUS():
-                        return sub_ctx.unaryExpression() # Return the part that was being negated
-                    
-                    return None
-
-                negated_expr = get_negated_expression(right_expr_ctx)
-
+        # An additive expression is a list of multiplicative expressions separated by + or -
+        # e.g., a - b + c - d
+        
+        # Start with the text of the very first element
+        result = [self.visit(ctx.multiplicativeExpression(0))]
+        
+        # Loop through the rest of the elements and the operators
+        for i in range(1, len(ctx.multiplicativeExpression())):
+            op_node = ctx.getChild(2 * i - 1) # The operator is at index 1, 3, 5, ...
+            right_expr_ctx = ctx.multiplicativeExpression(i)
+            
+            # --- Check for our simplification pattern ---
+            # Is the operator a MINUS and is the right side a negation?
+            if op_node.getSymbol().type == MiniCParser.MINUS:
+                negated_expr = self.get_negated_expression_from(right_expr_ctx)
                 if negated_expr is not None:
-                    # We found the pattern! Rebuild the string with a '+'
-                    left_text = self.visit(ctx.getChild(0))
-                    negated_text = self.visit(negated_expr)
-                    return f"{left_text} + {negated_text}"
+                    # Pattern found! Append a PLUS and the simplified expression text.
+                    result.append("+")
+                    result.append(self.visit(negated_expr))
+                    continue # Move to the next part of the expression
 
-        # If we don't find the pattern, fall back to the parent Reconstructor's logic
-        return super().visitAdditiveExpression(ctx)
+            # --- If pattern not found, reconstruct normally ---
+            result.append(op_node.getText())
+            result.append(self.visit(right_expr_ctx))
+            
+        return " ".join(result)
+
+    def get_negated_expression_from(self, ctx):
+        """
+        A helper function to drill down through the AST to find if an expression
+        is a negation, like '-x' or '-(y+z)'. Returns the inner expression if found.
+        """
+        # Path: multiplicative -> unary
+        if isinstance(ctx, MiniCParser.MultiplicativeExpressionContext) and len(ctx.unaryExpression()) == 1:
+            return self.get_negated_expression_from(ctx.unaryExpression(0))
+        
+        # Path: unary -> primary -> (expression)
+        if isinstance(ctx, MiniCParser.UnaryExpressionContext) and ctx.primaryExpression():
+             primary_expr = ctx.primaryExpression()
+             if primary_expr.LPAREN(): # It's a parenthesized expression
+                 return self.get_negated_expression_from(primary_expr.expression())
+
+        # Path: The actual negation: unary -> MINUS unary
+        if isinstance(ctx, MiniCParser.UnaryExpressionContext) and ctx.MINUS():
+            return ctx.unaryExpression() # This is the expression that was negated
+
+        # Path through non-branching expression rules
+        if hasattr(ctx, 'children') and len(ctx.children) == 1 and hasattr(ctx.getChild(0), 'children'):
+             return self.get_negated_expression_from(ctx.getChild(0))
+
+        return None
