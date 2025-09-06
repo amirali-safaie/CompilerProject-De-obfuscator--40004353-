@@ -1,6 +1,5 @@
 from antlr_generated.MiniCParser import MiniCParser
-# Inherit from DeadCodeEliminator instead of ConstantFolder
-from .dead_code_eliminator import DeadCodeEliminator
+from .dead_code_eliminator import DeadCodeEliminator # Changed back from constant_folder
 
 class Renamer(DeadCodeEliminator):
     def __init__(self, analysis_scopes, rename_map):
@@ -10,14 +9,48 @@ class Renamer(DeadCodeEliminator):
     def get_new_name(self, original_name):
         return self.rename_map.get(original_name, original_name)
 
-    # We override all methods where an IDENTIFIER appears to apply the renaming.
+    # --- FIX FOR BUG 1: Correctly reconstruct declarations ---
+    def visitVariableDeclaration(self, ctx: MiniCParser.VariableDeclarationContext):
+        # First, let the parent DeadCodeEliminator decide if this var is unused.
+        # It will return "" if the variable is never read.
+        is_dead_check = super().visitVariableDeclaration(ctx)
+        if not is_dead_check:
+            # It's dead code, so return empty string to delete it.
+            return ""
 
+        # If it's NOT dead, we must reconstruct it ourselves with the new name.
+        var_type = self.visit(ctx.typeSpecifier())
+        original_name = ctx.IDENTIFIER().getText()
+        new_name = self.get_new_name(original_name)
+        
+        reconstructed_decl = f"{var_type} {new_name}"
+        if ctx.expression():
+            # IMPORTANT: We must visit the expression to ensure any variables
+            # on the right-hand side are also renamed.
+            reconstructed_decl += f" = {self.visit(ctx.expression())}"
+        
+        return reconstructed_decl + ";"
+
+    # --- FIX FOR BUG 2: Add visitArguments to rename function call arguments ---
+    def visitArguments(self, ctx: MiniCParser.ArgumentsContext):
+        # We must explicitly visit each expression within the arguments to
+        # ensure that variables passed as arguments are renamed.
+        arg_texts = [self.visit(expr) for expr in ctx.expression()]
+        return ", ".join(arg_texts)
+        
+    def visitPrimaryExpression(self, ctx: MiniCParser.PrimaryExpressionContext):
+        if ctx.IDENTIFIER():
+            original_name = ctx.IDENTIFIER().getText()
+            return self.get_new_name(original_name)
+        # Fall back to the parent (Reconstructor) for literals, parens, etc.
+        return super().visitPrimaryExpression(ctx)
+
+    # --- Other Renaming Methods (Unchanged but necessary) ---
     def visitFunctionDeclaration(self, ctx: MiniCParser.FunctionDeclarationContext):
         func_type = self.visit(ctx.typeSpecifier())
         original_name = ctx.IDENTIFIER().getText()
         new_func_name = self.get_new_name(original_name)
         
-        # Set the scope using the ORIGINAL name for analysis lookup
         self.current_scope = original_name 
         
         params = self.visit(ctx.parameters()) if ctx.parameters() else ""
@@ -31,32 +64,9 @@ class Renamer(DeadCodeEliminator):
         new_param_name = self.get_new_name(ctx.IDENTIFIER().getText())
         return f"{param_type} {new_param_name}"
 
-    def visitVariableDeclaration(self, ctx: MiniCParser.VariableDeclarationContext):
-        # Let the parent class (DeadCodeEliminator) check if the variable is unused.
-        # It will return "" if the code should be deleted.
-        reconstructed_by_parent = super().visitVariableDeclaration(ctx)
-        if not reconstructed_by_parent:
-            return "" # It was dead code, so we're done.
-
-        # If it's NOT dead code, we must reconstruct it with the new name.
-        var_type = self.visit(ctx.typeSpecifier())
-        new_var_name = self.get_new_name(ctx.IDENTIFIER().getText())
-        
-        text = f"{var_type} {new_var_name}"
-        if ctx.expression():
-            text += f" = {self.visit(ctx.expression())}"
-        return text + ";"
-
-    def visitPrimaryExpression(self, ctx: MiniCParser.PrimaryExpressionContext):
-        # This handles variable USAGE (e.g., in 'y = x + 1', this visits 'x')
-        if ctx.IDENTIFIER():
-            original_name = ctx.IDENTIFIER().getText()
-            return self.get_new_name(original_name)
-            
-        return super().visitPrimaryExpression(ctx) # Handle literals, (expr), etc.
-
     def visitFunctionCall(self, ctx: MiniCParser.FunctionCallContext):
         original_name = ctx.IDENTIFIER().getText()
         new_func_name = self.get_new_name(original_name)
+        # This call will now correctly trigger our new visitArguments method
         args = self.visit(ctx.arguments()) if ctx.arguments() else ""
         return f"{new_func_name}({args})"
