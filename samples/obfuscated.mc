@@ -7,6 +7,12 @@ int fxz(int x1, int x2) {
 
 int main() {
     int var1 = 3;
+    int dafdsfdsf ;
+    dafdsfdsf = dafdsfdsf +5;
+    bool qwe = true;
+    qwe = false;
+    char  lk = 'q';
+    lk = 'w';
     int useless = 0; // Dead code
     int obf_result;
     
