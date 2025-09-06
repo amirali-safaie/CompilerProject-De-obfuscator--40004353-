@@ -7,23 +7,31 @@ class DeadCodeEliminator(Simplifier):
         self.analysis_scopes = analysis_scopes
         self.current_scope = None
 
+    # This is the entry point for a function
     def visitFunctionDeclaration(self, ctx:MiniCParser.FunctionDeclarationContext):
         self.current_scope = ctx.IDENTIFIER().getText()
-        result = super().visitFunctionDeclaration(ctx)
-        self.current_scope = None
-        return result
+        # Instead of calling super(), we manually reconstruct the function,
+        # which gives us full control and prevents re-visiting.
+        func_type = self.visit(ctx.typeSpecifier())
+        func_name = self.current_scope
+        params = self.visit(ctx.parameters()) if ctx.parameters() else ""
+        
+        # We visit the block, which will trigger our custom visitVariableDeclaration
+        body = self.visit(ctx.block()) 
+        
+        self.current_scope = None # Exit the scope
+        return f"{func_type} {func_name}({params}) {body}"
 
+    # This is where the elimination happens
     def visitVariableDeclaration(self, ctx:MiniCParser.VariableDeclarationContext):
         var_name = ctx.IDENTIFIER().getText()
         
-        # Check the analysis data for the variable in the current function scope
         if self.current_scope and var_name in self.analysis_scopes[self.current_scope]:
             symbol = self.analysis_scopes[self.current_scope][var_name]
 
-            # THE CORE LOGIC: If the variable is never read, eliminate it by returning an empty string.
             if not symbol.is_read:
                 print(f"INFO: Removing unused variable '{var_name}' in function '{self.current_scope}'.")
-                return "" # Return empty string to delete the line
+                return "" # Delete the line
         
-        # If the variable is used, let the parent class (Simplifier -> Reconstructor) handle it normally.
+        # If not deleted, reconstruct it normally using the parent's method.
         return super().visitVariableDeclaration(ctx)
