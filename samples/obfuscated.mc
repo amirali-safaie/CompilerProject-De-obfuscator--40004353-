@@ -22,8 +22,10 @@ int main() {
     z = z+6 ;
     while (selector > 0) {
         if (selector == 1) {
+            {
             obf_result = fxz(var1, var2);
             selector = 2;
+            }
         } else {
             if (selector == 2) {
                  printf("%d\n", obf_result); 

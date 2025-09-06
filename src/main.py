@@ -5,7 +5,7 @@ from antlr4 import FileStream, CommonTokenStream
 from antlr_generated.MiniCLexer import MiniCLexer
 from antlr_generated.MiniCParser import MiniCParser
 from visitors.analysis import AnalysisVisitor
-from visitors.renamer import Renamer
+from visitors.block_merger import BlockMerger # Import the new final visitor
 
 # Headers needed to make the Mini-C code runnable in a standard C compiler
 C_HEADERS = """#include <stdio.h>
@@ -14,6 +14,10 @@ C_HEADERS = """#include <stdio.h>
 """
 
 def main():
+    """
+    Main entry point for the Mini-C De-obfuscator.
+    Orchestrates the parsing and transformation passes.
+    """
     if len(sys.argv) < 3:
         print("Usage: python src/main.py <path_to_mc_file> <path_to_rename_map_json>")
         return 1
@@ -38,20 +42,25 @@ def main():
         with open(rename_map_file, 'r') as f:
             rename_map = json.load(f)
             
-        # Set up the ANTLR stream from the original code string
+        # Set up the ANTLR stream from the input file
         input_stream = FileStream(input_file, encoding='utf-8')
         lexer = MiniCLexer(input_stream)
         stream = CommonTokenStream(lexer)
         parser = MiniCParser(stream)
         tree = parser.program()
 
+        # --- PASS 1: ANALYSIS ---
+        # This pass walks the tree to collect data about variable usage.
         print("--- Pass 1: Analyzing variable usage... ---")
         analysis_visitor = AnalysisVisitor()
         analysis_visitor.visit(tree)
         print("--- Analysis Complete ---\n")
         
+        # --- PASS 2: TRANSFORMATION ---
+        # This pass applies all transformations. BlockMerger is the final visitor
+        # in our inheritance chain (BlockMerger -> Renamer -> ...), so it runs everything.
         print("--- Pass 2: Applying transformations... ---")
-        final_transformer = Renamer(analysis_visitor.scopes, rename_map)
+        final_transformer = BlockMerger(analysis_visitor.scopes, rename_map)
         cleaned_code = final_transformer.visit(tree)
         print("--- Transformation Complete ---\n")
 
